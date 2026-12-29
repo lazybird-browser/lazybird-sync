@@ -207,7 +207,7 @@ async fn push(
             .iter()
             .any(|record| record.id.is_empty() || record.id.len() > MAX_ID_LENGTH)
     {
-        return Err(Error::Status(StatusCode::BAD_REQUEST, "Too much data"));
+        return Err(Error::Status(StatusCode::BAD_REQUEST, "Invalid records"));
     }
     let pushed = server
         .store()
