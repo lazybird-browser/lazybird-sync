@@ -1,0 +1,59 @@
+name: Report a bug
+description: Something in the sync server doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is for the server. If the problem is in the browser, [report it to Lazybird](https://github.com/lazybird-browser/lazybird/issues/new/choose).
+
+        **Don't post your sync code.** Anyone who has it can read your bookmarks and history.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Describe the problem in 1 or 2 short sentences.
+      placeholder: When I …, the server …
+    validations:
+      required: true
+  - type: textarea
+    id: system-info
+    attributes:
+      label: System info
+      description: |
+        The commit your server was built from (`git rev-parse --short HEAD`), its operating system, whether it runs with Docker, and the reverse proxy in front of it, if any.
+        If the problem shows in the browser, add its version: open Lazybird's menu (☰) and choose **Developer** > **Copy System Info**.
+      placeholder: 1a2b3c4 | Debian 13 | Docker | Caddy
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction-steps
+    attributes:
+      label: Steps to reproduce
+      description: List the exact steps that show the problem.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual-behavior
+    attributes:
+      label: Actual behavior
+      description: What happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Server log
+      description: With Docker, `docker compose logs` shows it. Remove anything private.
+      render: text
