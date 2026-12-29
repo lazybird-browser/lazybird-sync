@@ -16,3 +16,15 @@ updates:
     groups:
       crates:
         patterns: ["*"]
+
+  # Keeps the digests of the base images up to date. A newer Rust is set by hand, together with the one in mise.toml.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: rust
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
