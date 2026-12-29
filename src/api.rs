@@ -264,6 +264,12 @@ mod tests {
             self.send("PUT", "/v1/account", token, Value::Null).await.0
         }
 
+        async fn delete_account(&self, token: &str) -> u16 {
+            self.send("DELETE", "/v1/account", token, Value::Null)
+                .await
+                .0
+        }
+
         async fn push(&self, token: &str, cursor: i64, records: Value) -> (u16, Value) {
             let body = json!({ "cursor": cursor, "records": records });
             self.send("POST", "/v1/changes", token, body).await
@@ -338,18 +344,9 @@ mod tests {
         test.push(ALICE, 0, json!([page("a", "alice")])).await;
         assert_eq!(test.pull(BOB, 0).await["records"], json!([]));
         assert_eq!(test.push(BOB, 0, json!([page("a", "bob")])).await.0, 200);
-
         assert_eq!(
-            test.send("DELETE", "/v1/account", ALICE, Value::Null)
-                .await
-                .0,
-            204
-        );
-        assert_eq!(
-            test.send("GET", "/v1/changes?since=0", ALICE, Value::Null)
-                .await
-                .0,
-            401
+            test.pull(ALICE, 0).await["records"],
+            json!([page("a", "alice")])
         );
         assert_eq!(
             test.pull(BOB, 0).await["records"],
@@ -383,16 +380,8 @@ mod tests {
                 200
             );
         }
-        let delete = async |token: &str| {
-            let request = Request::delete("/v1/account")
-                .header("authorization", format!("Bearer {token}"))
-                .body(Body::empty())
-                .unwrap();
-            let response = router(test.server.clone()).oneshot(request).await.unwrap();
-            response.status().as_u16()
-        };
-        assert_eq!(delete(ALICE).await, 204);
-        assert_eq!(delete(ALICE).await, 401);
+        assert_eq!(test.delete_account(ALICE).await, 204);
+        assert_eq!(test.delete_account(ALICE).await, 401);
 
         // The same token gets an empty account, and the other account keeps its data.
         test.sign_up(ALICE).await;
