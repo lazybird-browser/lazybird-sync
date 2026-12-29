@@ -1,0 +1,35 @@
+min_version = "2026.4.0"
+
+[tools]
+# The Dockerfile names the same Rust version.
+rust = { version = "1.100.0", profile = "minimal", components = "rustfmt,clippy" }
+cargo-deny = "0.22.3"
+
+[tasks.build]
+description = "Build the server in target/release"
+run = "cargo build --release --locked"
+
+[tasks.dev]
+description = "Run the server on http://127.0.0.1:8675, with its database in this directory"
+alias = "r"
+run = "cargo run --"
+
+[tasks.fmt]
+description = "Format the Rust"
+run = "cargo fmt --all"
+
+[tasks.lint]
+description = "Check formatting and run Clippy"
+run = ["cargo fmt --all --check", "cargo clippy --all-targets -- -D warnings"]
+
+[tasks.deny]
+description = "Check the dependencies for known vulnerabilities, and their sources and licenses"
+run = "cargo deny check"
+
+[tasks.test]
+description = "Run the tests"
+run = "cargo test"
+
+[tasks.check]
+description = "Check formatting, run Clippy, check the dependencies and run the tests, as before a commit"
+run = [{ task = "lint" }, { task = "deny" }, { task = "test" }]

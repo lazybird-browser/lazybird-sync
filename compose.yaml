@@ -1,0 +1,16 @@
+services:
+  sync:
+    build: .
+    restart: unless-stopped
+    # Only this machine can connect. The reverse proxy adds HTTPS.
+    ports:
+      - "127.0.0.1:8675:8675"
+    volumes:
+      - data:/data
+    environment:
+      # Change this to "off" after everybody has an account. A user who deletes their data needs "on" to connect again.
+      SIGNUPS: "on"
+      HISTORY_RETENTION_DAYS: "1825"
+
+volumes:
+  data:
