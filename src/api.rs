@@ -8,7 +8,10 @@
 //! Each request has the header `Authorization: Bearer <token>`. The token is a random secret that Lazybird derives from
 //! the sync key, so one fast hash is enough to store it safely.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::{
+    sync::{Arc, Mutex, MutexGuard},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use axum::{
     Json, Router,
@@ -20,10 +23,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
-use crate::{
-    now,
-    store::{Changes, Push, Record, Store},
-};
+use crate::store::{Changes, Push, Record, Store};
 
 const MAX_BODY_BYTES: usize = 32 * 1024 * 1024;
 const MAX_RECORDS: usize = 1000;
@@ -33,14 +33,22 @@ const MIN_TOKEN_LENGTH: usize = 40;
 
 #[derive(Clone)]
 pub struct Server {
-    pub store: Arc<Mutex<Store>>,
-    pub signups: bool,
-    /// 0 keeps the history forever.
-    pub history_retention_days: u32,
+    store: Arc<Mutex<Store>>,
+    signups: bool,
+    history_retention_days: u32,
 }
 
 impl Server {
-    pub fn store(&self) -> MutexGuard<'_, Store> {
+    /// 0 `history_retention_days` keep the history forever.
+    pub fn new(store: Store, signups: bool, history_retention_days: u32) -> Self {
+        Self {
+            store: Arc::new(Mutex::new(store)),
+            signups,
+            history_retention_days,
+        }
+    }
+
+    fn store(&self) -> MutexGuard<'_, Store> {
         // A transaction that panics rolls back, so the store is still good.
         self.store
             .lock()
@@ -58,6 +66,13 @@ impl Server {
             Err(error) => eprintln!("Unable to delete old history: {error:#}"),
         }
     }
+}
+
+/// In seconds since 1970.
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs() as i64)
 }
 
 pub fn router(server: Server) -> Router {
@@ -227,11 +242,7 @@ mod tests {
         fn new() -> Self {
             let directory = tempfile::tempdir().unwrap();
             let store = Store::open(&directory.path().join("sync.db")).unwrap();
-            let server = Server {
-                store: Arc::new(Mutex::new(store)),
-                signups: true,
-                history_retention_days: 1825,
-            };
+            let server = Server::new(store, true, 1825);
             Self { server, directory }
         }
 

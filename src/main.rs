@@ -1,12 +1,7 @@
 mod api;
 mod store;
 
-use std::{
-    env,
-    path::PathBuf,
-    sync::{Arc, Mutex},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::{env, path::PathBuf, time::Duration};
 
 use anyhow::{Context as _, Result, bail};
 
@@ -25,13 +20,6 @@ Environment variables:
 
 fn setting(name: &str, default: &str) -> String {
     env::var(name).unwrap_or_else(|_| default.to_owned())
-}
-
-/// In seconds since 1970.
-fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |time| time.as_secs() as i64)
 }
 
 fn main() -> Result<()> {
@@ -66,11 +54,7 @@ async fn serve(database: PathBuf) -> Result<()> {
         .context("HISTORY_RETENTION_DAYS must be a number of days")?;
     let store = Store::open(&database)
         .with_context(|| format!("unable to open the database {}", database.display()))?;
-    let server = Server {
-        store: Arc::new(Mutex::new(store)),
-        signups,
-        history_retention_days,
-    };
+    let server = Server::new(store, signups, history_retention_days);
 
     tokio::spawn({
         let server = server.clone();
