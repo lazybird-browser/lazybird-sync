@@ -70,7 +70,10 @@ async fn serve(database: PathBuf) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(&address)
         .await
         .with_context(|| format!("unable to listen on {address}"))?;
-    println!("Lazybird Sync listens on http://{}", listener.local_addr()?);
+    println!(
+        "Lazybird Sync listening on http://{}",
+        listener.local_addr()?
+    );
     axum::serve(listener, api::router(server))
         .with_graceful_shutdown(stop_signal())
         .await?;
