@@ -1,0 +1,64 @@
+name: CI
+
+# Runs what `mise run check` runs before a commit, and tries the Docker image as the README says to use it.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Finds new vulnerabilities in the dependencies.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - run: mise run check
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      URL: http://127.0.0.1:8675
+      TOKEN: a-token-of-the-ci-that-is-long-enough-to-be-one
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Start the server
+        run: |
+          docker compose up -d --build
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors "$URL/"
+
+      - name: Keep an account when the container is replaced
+        run: |
+          curl --fail --silent --show-error -X PUT -H "Authorization: Bearer $TOKEN" "$URL/v1/account"
+          docker compose up -d --force-recreate
+          curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors \
+            -H "Authorization: Bearer $TOKEN" "$URL/v1/changes?since=0"
+
+      - name: Back up the database
+        run: |
+          docker compose exec -T sync lazybird-sync backup /data/backup.db
+          docker compose cp sync:/data/backup.db .
+          docker compose exec -T sync rm /data/backup.db
+          test "$(sqlite3 backup.db 'PRAGMA integrity_check; SELECT count(*) FROM accounts')" = "$(printf 'ok\n1')"
+
+      - name: Show the server's log
+        if: ${{ failure() }}
+        run: docker compose logs
