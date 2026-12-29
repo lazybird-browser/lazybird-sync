@@ -3,7 +3,10 @@
 use std::path::Path;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension as _, params};
+use rusqlite::{
+    Connection, OptionalExtension as _, ToSql, params,
+    types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef},
+};
 use serde::{Deserialize, Serialize};
 
 const SCHEMA: &str = "
@@ -33,11 +36,24 @@ pub enum Collection {
     Bookmarks,
 }
 
-impl Collection {
-    fn name(self) -> &'static str {
+impl ToSql for Collection {
+    fn to_sql(&self, parameter: Assign<'_>) -> rusqlite::Result<()> {
         match self {
             Self::History => "history",
             Self::Bookmarks => "bookmarks",
+        }
+        .to_sql(parameter)
+    }
+}
+
+impl FromSql for Collection {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "history" => Ok(Self::History),
+            "bookmarks" => Ok(Self::Bookmarks),
+            other => Err(FromSqlError::Other(
+                format!("unknown collection '{other}'").into(),
+            )),
         }
     }
 }
@@ -119,12 +135,8 @@ impl Store {
         let mut records = Vec::new();
         let mut cursor = latest;
         while let Some(row) = rows.next()? {
-            let collection = match row.get_ref(0)?.as_str()? {
-                "bookmarks" => Collection::Bookmarks,
-                _ => Collection::History,
-            };
             records.push(Record {
-                collection,
+                collection: row.get(0)?,
                 id: row.get(1)?,
                 data: Some(row.get(2)?),
             });
@@ -171,7 +183,7 @@ impl Store {
                     )?
                     .execute(params![
                         account,
-                        record.collection.name(),
+                        record.collection,
                         record.id,
                         data,
                         seq,
@@ -181,7 +193,7 @@ impl Store {
                     .prepare_cached(
                         "DELETE FROM records WHERE account = ? AND collection = ? AND id = ?",
                     )?
-                    .execute(params![account, record.collection.name(), record.id])?,
+                    .execute(params![account, record.collection, record.id])?,
             };
         }
         transaction.execute(
@@ -195,8 +207,8 @@ impl Store {
     /// Returns how many records it deleted. Bookmarks never expire.
     pub fn expire_history(&self, written_before: i64) -> Result<usize> {
         Ok(self.connection.execute(
-            "DELETE FROM records WHERE collection = 'history' AND written_at < ?",
-            [written_before],
+            "DELETE FROM records WHERE collection = ? AND written_at < ?",
+            params![Collection::History, written_before],
         )?)
     }
 
@@ -207,5 +219,23 @@ impl Store {
             .ok_or_else(|| anyhow::anyhow!("the path of the backup is not UTF-8"))?;
         self.connection.execute("VACUUM INTO ?", [to])?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collections_survive_the_database_and_unknown_ones_fail() {
+        let connection = Connection::open_in_memory().unwrap();
+        for collection in [Collection::History, Collection::Bookmarks] {
+            let read: Collection = connection
+                .query_row("SELECT ?", [collection], |row| row.get(0))
+                .unwrap();
+            assert_eq!(read, collection);
+        }
+        let unknown = connection.query_row("SELECT 'tabs'", [], |row| row.get::<_, Collection>(0));
+        assert!(unknown.is_err());
     }
 }
